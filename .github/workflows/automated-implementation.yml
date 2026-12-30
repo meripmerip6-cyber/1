@@ -1,0 +1,114 @@
+
+name: GBC Neural Remaster - Automated Development
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Implementation stage"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - emulator
+          - controls
+          - saves
+          - graphics
+          - ai
+          - optimization
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: gbc-neural-remaster-development
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    name: Inspect Android project
+    runs-on: ubuntu-latest
+    outputs:
+      java: ${{ steps.detect.outputs.java }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Inspect project
+        id: detect
+        shell: bash
+        run: |
+          echo "java=17" >> "$GITHUB_OUTPUT"
+          echo "Repository files:"
+          find . -maxdepth 5 -type f | sort | head -300
+          echo "Gradle configuration:"
+          cat app/build.gradle.kts
+          echo "Workflow inspection complete"
+
+  build:
+    name: Build and validate Android APK
+    needs: inspect
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Validate project structure
+        shell: bash
+        run: |
+          test -f settings.gradle.kts
+          test -f build.gradle.kts
+          test -f app/build.gradle.kts
+          test -f app/src/main/AndroidManifest.xml
+          test -f app/src/main/java/com/gbc/neuralremaster/MainActivity.kt
+
+      - name: Build debug APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Run unit tests if present
+        shell: bash
+        run: |
+          if find app/src/test -type f 2>/dev/null | grep -q .; then
+            gradle --no-daemon testDebugUnitTest
+          else
+            echo "No unit tests currently defined."
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gbc-neural-remaster-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  report:
+    name: Development status
+    needs: [inspect, build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report
+        shell: bash
+        run: |
+          echo "GBC Neural Remaster development pipeline"
+          echo "Inspection: ${{ needs.inspect.result }}"
+          echo "Build: ${{ needs.build.result }}"
+          echo "A successful APK build does not imply emulator or AI functionality is complete."
