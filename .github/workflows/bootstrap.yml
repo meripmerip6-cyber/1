@@ -1,0 +1,270 @@
+
+name: Bootstrap GBC Neural Remaster
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Generate project files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p app/src/main/java/com/gbc/neuralremaster
+          mkdir -p app/src/main
+
+          cat > settings.gradle.kts <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+
+          rootProject.name = "GBC-Neural-Remaster"
+          include(":app")
+          EOF
+
+          cat > build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application") version "8.9.2" apply false
+              id("org.jetbrains.kotlin.android") version "2.1.20" apply false
+              id("org.jetbrains.kotlin.plugin.compose") version "2.1.20" apply false
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8
+          org.gradle.parallel=true
+          android.useAndroidX=true
+          kotlin.code.style=official
+          EOF
+
+          cat > app/build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+              id("org.jetbrains.kotlin.plugin.compose")
+          }
+
+          android {
+              namespace = "com.gbc.neuralremaster"
+              compileSdk = 35
+
+              defaultConfig {
+                  applicationId = "com.gbc.neuralremaster"
+                  minSdk = 26
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "0.1.0"
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+
+          dependencies {
+              implementation("androidx.activity:activity-compose:1.10.1")
+
+              implementation(
+                  platform("androidx.compose:compose-bom:2025.02.00")
+              )
+
+              implementation("androidx.compose.ui:ui")
+              implementation("androidx.compose.ui:ui-tooling-preview")
+              implementation("androidx.compose.material3:material3")
+
+              debugImplementation(
+                  "androidx.compose.ui:ui-tooling"
+              )
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:allowBackup="false"
+                  android:label="GBC Neural Remaster"
+                  android:supportsRtl="true"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/gbc/neuralremaster/MainActivity.kt <<'EOF'
+          package com.gbc.neuralremaster
+
+          import android.os.Bundle
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.setContent
+          import androidx.compose.foundation.layout.Arrangement
+          import androidx.compose.foundation.layout.Column
+          import androidx.compose.foundation.layout.Spacer
+          import androidx.compose.foundation.layout.fillMaxSize
+          import androidx.compose.foundation.layout.height
+          import androidx.compose.foundation.layout.padding
+          import androidx.compose.material3.Button
+          import androidx.compose.material3.MaterialTheme
+          import androidx.compose.material3.Surface
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.Composable
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.unit.dp
+
+          class MainActivity : ComponentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+
+                  setContent {
+                      MaterialTheme {
+                          HomeScreen()
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          private fun HomeScreen() {
+              Surface(
+                  modifier = Modifier.fillMaxSize(),
+                  color = MaterialTheme.colorScheme.background
+              ) {
+                  Column(
+                      modifier = Modifier
+                          .fillMaxSize()
+                          .padding(24.dp),
+                      horizontalAlignment = Alignment.CenterHorizontally,
+                      verticalArrangement = Arrangement.Center
+                  ) {
+                      Text(
+                          text = "GBC Neural Remaster",
+                          style = MaterialTheme.typography.headlineMedium
+                      )
+
+                      Spacer(modifier = Modifier.height(12.dp))
+
+                      Text(
+                          text = "Game Boy Color AI Enhancement"
+                      )
+
+                      Spacer(modifier = Modifier.height(32.dp))
+
+                      Button(
+                          onClick = {},
+                          enabled = false
+                      ) {
+                          Text("Load ROM - Coming Soon")
+                      }
+
+                      Spacer(modifier = Modifier.height(16.dp))
+
+                      Text(
+                          text = "Initial Android build environment"
+                      )
+                  }
+              }
+          }
+          EOF
+
+          cat > README.md <<'EOF'
+          # GBC Neural Remaster
+
+          Android application scaffold for a future Game Boy Color
+          emulator with AI-based visual enhancement.
+
+          ## Current status
+
+          - Android application project
+          - Jetpack Compose interface
+          - Android API 26+ target
+          - Java and Kotlin JVM target 17
+          - GitHub Actions APK build
+
+          ## Not implemented yet
+
+          - Game Boy / Game Boy Color emulation core
+          - ROM loading
+          - GPU image processing
+          - AI model inference
+          - Temporal frame stabilization
+
+          This is an initial build scaffold, not a working emulator.
+          EOF
+
+      - name: Commit generated project
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md settings.gradle.kts build.gradle.kts gradle.properties app
+          if ! git diff --cached --quiet; then
+            git commit -m "Generate Android project scaffold"
+            git push origin HEAD:${GITHUB_REF_NAME}
+          fi
+
+      - name: Build debug APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gbc-neural-remaster-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
