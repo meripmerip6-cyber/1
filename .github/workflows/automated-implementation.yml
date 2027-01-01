@@ -1,5 +1,4 @@
-
-name: GBC Neural Remaster - Emulator Integration
+name: GBC Neural Remaster - Final Emulator Build
 
 on:
   workflow_dispatch:
@@ -8,15 +7,14 @@ permissions:
   contents: write
 
 concurrency:
-  group: gbc-emulator-integration
+  group: gbc-final-emulator-build
   cancel-in-progress: false
 
 jobs:
   integrate-and-build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout project
+      - name: Checkout repository
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -31,131 +29,98 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Install Android native tools
-        run: |
-          sdkmanager "cmake;3.22.1" "ndk;27.2.12479018"
+        run: sdkmanager "cmake;3.22.1" "ndk;27.2.12479018"
 
-      - name: Download Android emulator frontend
-        run: |
-          git clone --depth 1 \
-            https://github.com/Georg-S/GGBoy-Android.git \
-            /tmp/GGBoy-Android
+      - name: Download GGBoy Android frontend
+        run: git clone --depth 1 https://github.com/Georg-S/GGBoy-Android.git /tmp/GGBoy-Android
 
-      - name: Download emulator core
-        run: |
-          rm -rf /tmp/GGBoy-Core
-          git clone --depth 1 \
-            https://github.com/Georg-S/GGBoy-Core.git \
-            /tmp/GGBoy-Core
+      - name: Download GGBoy native core
+        run: git clone --depth 1 https://github.com/Georg-S/GGBoy-Core.git /tmp/GGBoy-Core
 
-      - name: Integrate Android project
+      - name: Integrate emulator frontend and core
         shell: bash
         run: |
-          set -e
-
-          # Import the Android frontend and project configuration.
-          rsync -a \
-            --exclude='.git' \
-            --exclude='.github' \
-            /tmp/GGBoy-Android/ ./
-
-          # Resolve the upstream core submodule explicitly.
+          set -euo pipefail
+          rsync -a --exclude='.git' --exclude='.github' /tmp/GGBoy-Android/ ./
+          mkdir -p app/src/main/cpp
           rm -rf app/src/main/cpp/GGBoy-Core
-          cp -a /tmp/GGBoy-Core \
-            app/src/main/cpp/GGBoy-Core
+          cp -a /tmp/GGBoy-Core app/src/main/cpp/GGBoy-Core
 
-          # Avoid conflicting Kotlin DSL and Groovy project files.
-          rm -f settings.gradle.kts
-          rm -f build.gradle.kts
-          rm -f app/build.gradle.kts
+          # The previous upload placed the Java helper classes one directory too deep.
+          # Copy them from the verified uploaded location into the Android source set.
+          AI_SOURCE="gbc_neural_remaster_package/app/src/main/java/com/example/ggboy/ai"
+          if [ -d "$AI_SOURCE" ]; then
+            mkdir -p app/src/main/java/com/example/ggboy/ai
+            cp -f "$AI_SOURCE"/*.java app/src/main/java/com/example/ggboy/ai/
+          fi
 
-          # Keep the project workflow and remove obsolete bootstrap.
-          rm -f .github/workflows/bootstrap.yml
+          # Remove the initial Kotlin/Compose scaffold so the upstream Android
+          # frontend's Gradle project is the one that is built.
+          rm -f settings.gradle.kts build.gradle.kts app/build.gradle.kts
 
-          # Record upstream attribution and implementation limits.
           cat > README.md <<'EOF'
           # GBC Neural Remaster
 
-          Android Game Boy / Game Boy Color emulator integration.
-
-          ## Emulator implementation
-
-          - GGBoy-Android frontend
-          - GGBoy-Core C++17 emulation core
-          - GB and GBC ROM support
-          - Touch controls
-          - Audio output
-          - Save-state functionality
-          - Adjustable emulation speed
-
-          ## Build
-
-          Built with Android Gradle Plugin, Android NDK and CMake
-          through GitHub Actions.
-
-          ## Upstream projects
-
+          Android Game Boy / Game Boy Color emulator integration based on:
           - https://github.com/Georg-S/GGBoy-Android
           - https://github.com/Georg-S/GGBoy-Core
 
-          Their respective licenses are retained in the imported sources.
+          The build includes the upstream emulator frontend/core and the uploaded
+          Java pixel-preserving scaler, enhancement-mode enum, and temporal
+          scene-change gate when those files are present.
 
-          ## Not yet implemented
-
-          - SameBoy accuracy-level core replacement
-          - AI pixel-art enhancement model
-          - Illustration remaster model
-          - Temporal AI frame stabilization
-          - Device-specific AI acceleration
-
-          A successful build does not establish compatibility
-          with every commercial ROM or full-speed performance.
+          Important: the Java scaler and frame gate are foundational image
+          processing utilities, not neural AI inference. ONNX Runtime, Qualcomm
+          QNN HTP execution, an illustration model, motion-compensated temporal
+          stabilization, and a production GPU renderer are not claimed as complete.
           EOF
 
-      - name: Verify native source integration
+      - name: Verify integrated project
+        shell: bash
         run: |
+          set -euo pipefail
           test -f app/src/main/cpp/CMakeLists.txt
           test -f app/src/main/cpp/GGBoy-Core/CMakeLists.txt
           test -f app/src/main/java/com/example/ggboy/MainActivity.java
           test -f app/src/main/AndroidManifest.xml
+          echo "Integrated source tree verified."
+          find app/src/main/java/com/example/ggboy/ai -maxdepth 1 -type f -name '*.java' -print 2>/dev/null || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
-      - name: Build Android emulator
-        run: |
-          gradle --no-daemon assembleDebug
+      - name: Build debug APK
+        run: gradle --no-daemon assembleDebug
 
       - name: Verify APK and native library
+        shell: bash
         run: |
-          APK=app/build/outputs/apk/debug/app-debug.apk
-          test -f "$APK"
-          unzip -l "$APK" | grep 'libGGBoy-Android.so'
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          unzip -l "$APK" | grep -q 'libGGBoy-Android.so'
+          sha256sum "$APK" | tee app-debug.apk.sha256
 
       - name: Commit integrated emulator source
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email \
-            "41898282+github-actions[bot]@users.noreply.github.com"
-
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-
           if ! git diff --cached --quiet; then
-            git commit -m \
-              "Integrate GB/GBC emulator frontend and native core"
-
-            git push \
-              "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
-              HEAD:main
+            git commit -m "Integrate GBC emulator frontend, core, and image utilities"
+            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
           fi
 
-      - name: Upload emulator APK
+      - name: Upload final debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: gbc-neural-remaster-emulator
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: gbc-neural-remaster-final-debug
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app-debug.apk.sha256
           if-no-files-found: error
           retention-days: 14
