@@ -1,22 +1,5 @@
-# GBC Neural Remaster
+# GBC Neural Remaster - GitHub 적용 파일
 
-Android application scaffold for a future Game Boy Color
-emulator with AI-based visual enhancement.
+한국어 적용 안내는 `docs/INTEGRATION_STATUS_KO.md`를 확인하세요.
 
-## Current status
-
-- Android application project
-- Jetpack Compose interface
-- Android API 26+ target
-- Java and Kotlin JVM target 17
-- GitHub Actions APK build
-
-## Not implemented yet
-
-- Game Boy / Game Boy Color emulation core
-- ROM loading
-- GPU image processing
-- AI model inference
-- Temporal frame stabilization
-
-This is an initial build scaffold, not a working emulator.
+이 패키지는 APK 자동 빌드 workflow와 픽셀 보존/프레임 장면 감지 기반 코드를 제공합니다. ONNX/QNN AI 추론이나 실제 렌더러 연결이 완료된 최종 앱이라고 주장하지 않습니다.
